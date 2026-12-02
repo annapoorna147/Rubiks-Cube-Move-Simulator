@@ -124,3 +124,56 @@ assert.throws(
 console.log("PASS: Invalid image data rejected");
 
 console.log("\nAll 7 face scanner tests passed.");
+
+// Test 8: Circular hue averaging handles red hues around 0/360 degrees.
+const redBoundaryImage = createImageData(90, 90, [255, 0, 4]);
+
+coordinates.forEach(({ x, y }, index) => {
+  setPixel(
+    redBoundaryImage,
+    x,
+    y,
+    index % 2 === 0 ? [255, 0, 4] : [255, 4, 0]
+  );
+});
+
+const redBoundaryResult = scanFaceDetailed(redBoundaryImage);
+const redBoundaryHue = redBoundaryResult.details[1][1].averageHSV.h;
+
+assert.ok(
+  redBoundaryHue < 5 || redBoundaryHue > 355,
+  `Expected hue near 0 degrees, received ${redBoundaryHue}`
+);
+
+console.log("PASS: Circular hue averaging across red boundary");
+
+// Test 9: Grayscale samples do not distort the circular hue average.
+const mixedImage = createImageData(90, 90, [255, 0, 4]);
+
+coordinates.slice(0, 10).forEach(({ x, y }) => {
+  setPixel(mixedImage, x, y, [128, 128, 128]);
+});
+
+const mixedResult = scanFaceDetailed(mixedImage);
+const mixedHue = mixedResult.details[1][1].averageHSV.h;
+
+assert.ok(
+  mixedHue < 5 || mixedHue > 355,
+  `Expected hue near 0 degrees after grey samples, received ${mixedHue}`
+);
+
+console.log("PASS: Grayscale samples excluded from hue direction");
+
+// Test 10: Uniform blue samples preserve their hue.
+const blueImage = createImageData(90, 90, [0, 0, 255]);
+const blueResult = scanFaceDetailed(blueImage);
+const blueHue = blueResult.details[1][1].averageHSV.h;
+
+assert.ok(
+  Math.abs(blueHue - 240) < 1,
+  `Expected blue hue near 240 degrees, received ${blueHue}`
+);
+
+console.log("PASS: Uniform colour hue preserved");
+
+console.log("\nAll 10 face scanner tests passed.");

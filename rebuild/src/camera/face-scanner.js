@@ -3,6 +3,7 @@
 const { detectColor, rgbToHsv } = require("./color-detector");
 
 const VALIDATION_ERROR = "Invalid image data.";
+const HUE_EPSILON = 1e-10;
 
 function validateImageData(imageData) {
   if (
@@ -69,7 +70,11 @@ function sampleSticker(imageData, row, col, options = {}) {
   let redTotal = 0;
   let greenTotal = 0;
   let blueTotal = 0;
-  let hueTotal = 0;
+
+  let hueSinTotal = 0;
+  let hueCosTotal = 0;
+  let hueWeightTotal = 0;
+
   let saturationTotal = 0;
   let valueTotal = 0;
 
@@ -114,7 +119,17 @@ function sampleSticker(imageData, row, col, options = {}) {
       greenTotal += g;
       blueTotal += b;
 
-      hueTotal += hsv.h;
+      // Hue is circular, so average its sine and cosine components.
+      // Saturation weighting reduces the influence of nearly grey pixels.
+      const hueWeight = hsv.s / 100;
+      const hueRadians = hsv.h * Math.PI / 180;
+
+      if (hueWeight > 0) {
+        hueSinTotal += Math.sin(hueRadians) * hueWeight;
+        hueCosTotal += Math.cos(hueRadians) * hueWeight;
+        hueWeightTotal += hueWeight;
+      }
+
       saturationTotal += hsv.s;
       valueTotal += hsv.v;
 
@@ -145,6 +160,20 @@ function sampleSticker(imageData, row, col, options = {}) {
     winningColor = "unknown";
   }
 
+  const hueMagnitude = Math.hypot(hueSinTotal, hueCosTotal);
+
+  let averageHue = 0;
+
+  if (
+    hueWeightTotal > 0 &&
+    hueMagnitude > HUE_EPSILON
+  ) {
+    averageHue =
+      Math.atan2(hueSinTotal, hueCosTotal) * 180 / Math.PI;
+
+    averageHue = (averageHue + 360) % 360;
+  }
+
   return {
     color: winningColor,
     confidence: classifiedSamples
@@ -162,7 +191,7 @@ function sampleSticker(imageData, row, col, options = {}) {
       b: blueTotal / totalSamples
     },
     averageHSV: {
-      h: hueTotal / totalSamples,
+      h: averageHue,
       s: saturationTotal / totalSamples,
       v: valueTotal / totalSamples
     },
